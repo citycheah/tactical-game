@@ -453,7 +453,7 @@ export class GameEngine {
         this.state.cursor = { x: ready.x, y: ready.y };
       }
     } else {
-      this.setBanner('ALL MECHS READY — [E / SPACE] END TURN', 3.0);
+      this.setBanner('ALL MECHS ACTED — [E / SPACE] END TURN', 3.0);
     }
 
     return true;

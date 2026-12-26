@@ -218,21 +218,21 @@ body {
 
 .turn-banner {
   position: absolute;
-  top: 14px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 6px 16px;
-  background: rgba(11, 16, 22, 0.92);
+  padding: 5px 14px;
+  background: rgba(11, 16, 22, 0.94);
   border: 1px solid var(--accent-amber);
   border-radius: 999px;
   color: var(--accent-amber);
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   pointer-events: none;
   white-space: nowrap;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
 
 /* ---------- Right Command Panel ---------- */
@@ -577,6 +577,11 @@ body {
   background: rgba(8, 12, 18, 0.74);
   backdrop-filter: blur(5px);
   z-index: 30;
+}
+
+#overlay-title {
+  background: rgba(8, 12, 18, 0.56);
+  backdrop-filter: blur(2px);
 }
 
 .hidden {

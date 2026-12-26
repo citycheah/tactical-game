@@ -154,8 +154,11 @@ export class CanvasRenderer {
 
     // 5. Render hover/cursor preview highlights
     if (state.phase === 'PLAYING' && preview.valid) {
+      const isMove = preview.mode === 'MOVE';
+      const fill = isMove ? 'rgba(56, 189, 248, 0.30)' : 'rgba(245, 158, 11, 0.28)';
+      const stroke = isMove ? '#38bdf8' : '#fbbf24';
       for (const tile of preview.affectedTiles) {
-        this.drawTileOverlay(tile.x, tile.y, 'rgba(245, 158, 11, 0.28)', '#fbbf24', 2);
+        this.drawTileOverlay(tile.x, tile.y, fill, stroke, 2);
       }
       if (preview.projectilePath && preview.projectilePath.length === 2) {
         const a = preview.projectilePath[0]!;
@@ -220,19 +223,26 @@ export class CanvasRenderer {
     const sy = py + gap;
 
     if (tile.type === 'CHASM') {
-      ctx.fillStyle = '#05080d';
+      ctx.fillStyle = '#04070b';
       this.roundRect(sx, sy, w, h, 4);
       ctx.fill();
-      ctx.strokeStyle = '#141d28';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
-      // Subtle abyss depth lines
-      ctx.strokeStyle = 'rgba(56, 78, 102, 0.28)';
+
+      // Recessed inner pit depth frame
+      ctx.strokeStyle = 'rgba(71, 95, 122, 0.36)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(sx + 6, sy + 6);
-      ctx.lineTo(sx + w - 6, sy + h - 6);
-      ctx.moveTo(sx + w - 6, sy + 6);
-      ctx.lineTo(sx + 6, sy + h - 6);
+      ctx.rect(sx + w * 0.2, sy + h * 0.2, w * 0.6, h * 0.6);
+      ctx.moveTo(sx + 4, sy + 4);
+      ctx.lineTo(sx + w * 0.2, sy + h * 0.2);
+      ctx.moveTo(sx + w - 4, sy + 4);
+      ctx.lineTo(sx + w * 0.8, sy + h * 0.2);
+      ctx.moveTo(sx + 4, sy + h - 4);
+      ctx.lineTo(sx + w * 0.2, sy + h * 0.8);
+      ctx.moveTo(sx + w - 4, sy + h - 4);
+      ctx.lineTo(sx + w * 0.8, sy + h * 0.8);
       ctx.stroke();
       return;
     }
