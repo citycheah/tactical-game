@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GRIDLOCK — Tactical Mech-Defense Micro-Roguelike</title>
+    <meta
+      name="description"
+      content="Command two tactical mechs on an 8x8 battlefield. Push, pull, shield, and artillery enemies into hazards or each other's telegraphed line of fire across 6 escalating sectors."
+    />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="hud-bar">
+        <div class="hud-brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">GRIDLOCK</span>
+        </div>
+
+        <div class="hud-metrics" role="status" aria-live="polite">
+          <div class="metric-chip">
+            <span class="metric-label">SECTOR</span>
+            <span id="hud-sector" class="metric-value">1 / 6</span>
+          </div>
+          <div class="metric-chip">
+            <span class="metric-label">TURNS</span>
+            <span id="hud-turns" class="metric-value">3</span>
+          </div>
+          <div class="metric-chip">
+            <span class="metric-label">GRID</span>
+            <span id="hud-grid-pips" class="grid-pips" aria-label="Grid power"></span>
+          </div>
+          <div class="metric-chip">
+            <span class="metric-label">SCORE</span>
+            <span id="hud-score" class="metric-value metric-score">0</span>
+          </div>
+          <div class="metric-chip">
+            <span class="metric-label">BEST</span>
+            <span id="hud-best" class="metric-value">0</span>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button id="btn-mute" type="button" class="icon-btn" title="Mute audio [M]">
+            SFX ON
+          </button>
+          <button id="btn-pause" type="button" class="icon-btn" title="Pause [P / Esc]">
+            PAUSE
+          </button>
+          <button id="btn-restart-top" type="button" class="icon-btn" title="Restart [R]">
+            RESET
+          </button>
+        </div>
+      </header>
+
+      <main class="game-layout">
+        <section class="board-stage" aria-label="Tactical grid arena">
+          <div class="canvas-wrap" id="canvas-wrap">
+            <canvas id="game-canvas" width="640" height="640"></canvas>
+            <div id="turn-banner" class="turn-banner hidden" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <aside class="command-panel" aria-label="Squad command panel">
+          <div class="panel-section">
+            <div class="panel-head">
+              <span class="panel-title">SECTOR BRIEF</span>
+              <span id="panel-sector-name" class="panel-tag">Relay Outpost</span>
+            </div>
+            <div id="preview-readout" class="preview-readout">
+              Select a tile to move or fire. Watch crimson enemy telegraphs.
+            </div>
+          </div>
+
+          <div class="panel-section squad-section">
+            <div class="panel-head">
+              <span class="panel-title">SQUAD</span>
+              <span class="panel-hint">[TAB] Switch</span>
+            </div>
+            <button id="mech-card-0" type="button" class="mech-card">
+              <div class="mech-card-top">
+                <span class="mech-name" id="mech-0-name">AEGIS-01</span>
+                <span class="mech-status" id="mech-0-status">READY</span>
+              </div>
+              <div class="mech-hp-row" id="mech-0-hp"></div>
+              <div class="mech-sub" id="mech-0-sub">Vanguard • Move 3</div>
+            </button>
+            <button id="mech-card-1" type="button" class="mech-card">
+              <div class="mech-card-top">
+                <span class="mech-name" id="mech-1-name">STRIKER-02</span>
+                <span class="mech-status" id="mech-1-status">READY</span>
+              </div>
+              <div class="mech-hp-row" id="mech-1-hp"></div>
+              <div class="mech-sub" id="mech-1-sub">Tempest • Move 4</div>
+            </button>
+          </div>
+
+          <div class="panel-section actions-section">
+            <div class="panel-head">
+              <span class="panel-title">ACTIONS</span>
+              <span class="panel-hint">[1] [2] [3]</span>
+            </div>
+            <div class="action-buttons">
+              <button id="btn-mode-move" type="button" class="action-btn">
+                <span class="action-key">1</span>
+                <span class="action-body">
+                  <strong id="label-move-title">Move</strong>
+                  <small id="label-move-desc">Reposition mech</small>
+                </span>
+              </button>
+              <button id="btn-mode-primary" type="button" class="action-btn">
+                <span class="action-key">2</span>
+                <span class="action-body">
+                  <strong id="label-primary-title">Ram Cannon</strong>
+                  <small id="label-primary-desc">Line 1-4 • Push 1</small>
+                </span>
+              </button>
+              <button id="btn-mode-secondary" type="button" class="action-btn">
+                <span class="action-key">3</span>
+                <span class="action-body">
+                  <strong id="label-secondary-title">Flux Shield</strong>
+                  <small id="label-secondary-desc">Dist 0-2 • Shield</small>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-section upgrades-section">
+            <div class="panel-head">
+              <span class="panel-title">UPGRADES</span>
+              <span id="upgrade-count" class="panel-hint">0 Active</span>
+            </div>
+            <div id="active-upgrades" class="upgrade-chips">
+              <span class="chip-empty">Clear sectors to draft modules</span>
+            </div>
+          </div>
+
+          <div class="panel-footer">
+            <button id="btn-undo" type="button" class="secondary-btn" disabled>
+              Undo Move [Z]
+            </button>
+            <button id="btn-end-turn" type="button" class="primary-btn">
+              End Turn [E]
+            </button>
+          </div>
+        </aside>
+      </main>
+
+      <!-- TITLE OVERLAY -->
+      <section id="overlay-title" class="overlay" aria-labelledby="title-heading">
+        <div class="overlay-card title-card">
+          <div class="eyebrow">8×8 TACTICAL MICRO-ROGUELIKE</div>
+          <h1 id="title-heading" class="hero-title">GRIDLOCK</h1>
+          <p class="hero-lead">
+            Enemies telegraph their next-turn strikes across the grid. Command two mechs to push,
+            pull, shield, and bombard threats into chasms, mines, walls, or each other’s line of fire.
+          </p>
+
+          <div class="title-grid">
+            <div class="title-box">
+              <h2>Controls</h2>
+              <ul class="key-list">
+                <li><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move cursor</li>
+                <li><kbd>Space</kbd> / Click Move or fire</li>
+                <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Action modes</li>
+                <li><kbd>Tab</kbd> Switch mech • <kbd>Z</kbd> Undo</li>
+                <li><kbd>E</kbd> End turn • <kbd>P</kbd> Pause • <kbd>M</kbd> Mute</li>
+              </ul>
+            </div>
+            <div class="title-box">
+              <h2>Mission Profile</h2>
+              <ul class="info-list">
+                <li>Survive 6 escalating sectors</li>
+                <li>Apex Crusher (Sector 3) &amp; Omega Titan (Sector 6)</li>
+                <li>Keep Relays &amp; Mechs online</li>
+                <li>Draft synergistic tech upgrades</li>
+              </ul>
+              <div class="title-best">
+                <span>HIGH SCORE</span>
+                <strong id="title-high-score">0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="overlay-actions">
+            <button id="btn-start-game" type="button" class="primary-btn large-btn">
+              DEPLOY SQUAD [ENTER]
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAUSE OVERLAY -->
+      <section id="overlay-pause" class="overlay hidden" aria-labelledby="pause-heading">
+        <div class="overlay-card compact-card">
+          <div class="eyebrow">SIMULATION HALTED</div>
+          <h2 id="pause-heading" class="overlay-title">PAUSED</h2>
+          <p class="overlay-text">
+            Defend your Power Relays by knocking incoming attacks off line or redirecting them into rival units.
+          </p>
+          <div class="overlay-actions vertical">
+            <button id="btn-resume" type="button" class="primary-btn large-btn">
+              Resume [P]
+            </button>
+            <button id="btn-pause-restart" type="button" class="secondary-btn large-btn">
+              Restart Run [R]
+            </button>
+            <button id="btn-quit-title" type="button" class="ghost-btn large-btn">
+              Return to Title
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- UPGRADE DRAFT OVERLAY -->
+      <section id="overlay-upgrade" class="overlay hidden" aria-labelledby="upgrade-heading">
+        <div class="overlay-card upgrade-card-shell">
+          <div class="eyebrow">SECTOR SECURED</div>
+          <h2 id="upgrade-heading" class="overlay-title">SELECT TACTICAL MODULE</h2>
+          <p id="upgrade-subtitle" class="overlay-text">
+            Choose one upgrade before deploying to the next sector.
+          </p>
+          <div id="upgrade-grid" class="upgrade-grid"></div>
+        </div>
+      </section>
+
+      <!-- GAME OVER / VICTORY OVERLAY -->
+      <section id="overlay-gameover" class="overlay hidden" aria-labelledby="gameover-heading">
+        <div class="overlay-card compact-card end-card">
+          <div id="gameover-eyebrow" class="eyebrow">MISSION REPORT</div>
+          <h2 id="gameover-heading" class="overlay-title">GRID OFFLINE</h2>
+          <p id="gameover-subtitle" class="overlay-text">
+            The sector fell before reinforcements arrived.
+          </p>
+          <div class="stat-grid">
+            <div class="stat-item">
+              <span>SCORE</span>
+              <strong id="end-score">0</strong>
+            </div>
+            <div class="stat-item">
+              <span>BEST</span>
+              <strong id="end-best">0</strong>
+            </div>
+            <div class="stat-item">
+              <span>SECTOR</span>
+              <strong id="end-sector">1 / 6</strong>
+            </div>
+            <div class="stat-item">
+              <span>DEFEATED</span>
+              <strong id="end-kills">0</strong>
+            </div>
+            <div class="stat-item">
+              <span>RING OUTS</span>
+              <strong id="end-ringouts">0</strong>
+            </div>
+            <div class="stat-item">
+              <span>CROSSFIRE</span>
+              <strong id="end-crossfire">0</strong>
+            </div>
+          </div>
+          <div class="overlay-actions">
+            <button id="btn-restart-game" type="button" class="primary-btn large-btn">
+              PLAY AGAIN [R]
+            </button>
+            <button id="btn-gameover-title" type="button" class="secondary-btn large-btn">
+              Title Screen
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
