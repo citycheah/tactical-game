@@ -10,6 +10,11 @@ import {
   pushUnit,
 } from '../src/game/combat';
 import { GameEngine } from '../src/game/engine';
+import {
+  describeMechAbility,
+  getTutorialPrompt,
+  inspectBoardTile,
+} from '../src/game/onboarding';
 import { createEnemyUnit } from '../src/game/sectors';
 import { FIXED_DT, MAX_DT, TOTAL_SECTORS, type GameEvent, type GameState } from '../src/game/types';
 import { applyUpgradeImmediate } from '../src/game/upgrades';
@@ -450,3 +455,84 @@ describe('Progression, Upgrades, Game Over & Victory', () => {
     expect(engine2.getState().phase).toBe('GAME_OVER');
   });
 });
+
+describe('Onboarding Helpers', () => {
+  it('walks getTutorialPrompt cleanly across Steps 1 -> 2 -> 3 -> 4 in Sector 1 Turn 1', () => {
+    const engine = makePlayingEngine(808);
+    const s = getMutableState(engine);
+
+    const step1 = getTutorialPrompt(s);
+    expect(step1?.step).toBe(1);
+    expect(step1?.highlightTiles.length).toBeGreaterThan(0);
+
+    const vanguard = s.units.find((u) => u.id === 'mech-vanguard')!;
+    const tempest = s.units.find((u) => u.id === 'mech-tempest')!;
+
+    vanguard.moved = true;
+    const step2 = getTutorialPrompt(s);
+    expect(step2?.step).toBe(2);
+
+    vanguard.acted = true;
+    const step3 = getTutorialPrompt(s);
+    expect(step3?.step).toBe(3);
+
+    tempest.moved = true;
+    tempest.acted = true;
+    const step4 = getTutorialPrompt(s);
+    expect(step4?.step).toBe(4);
+    expect(step4?.highlightEndTurn).toBe(true);
+
+    // Tutorial prompts turn off after Turn 1
+    s.turn = 2;
+    expect(getTutorialPrompt(s)).toBeNull();
+  });
+
+  it('inspectBoardTile describes relays, pits, mines, enemies, and threatened floor tiles', () => {
+    const engine = makePlayingEngine(809);
+    const s = getMutableState(engine);
+    setFloorArena(s);
+    clearEnemies(s);
+
+    getTile(s, 2, 2)!.type = 'RELAY';
+    getTile(s, 2, 2)!.hp = 2;
+    getTile(s, 2, 2)!.maxHp = 2;
+    getTile(s, 3, 3)!.type = 'CHASM';
+    getTile(s, 4, 4)!.type = 'MINE';
+
+    const shooter = createEnemyUnit('sh-insp', 'SHOOTER', 6, 5, 'LEFT');
+    shooter.intent = {
+      kind: 'LASER',
+      direction: 'LEFT',
+      damage: 1,
+      push: false,
+      tiles: [{ x: 5, y: 5 }, { x: 4, y: 5 }],
+      origin: { x: 6, y: 5 },
+      label: 'RAIL 1',
+    };
+    s.units.push(shooter);
+
+    expect(inspectBoardTile(s, 2, 2).title).toContain('POWER RELAY');
+    expect(inspectBoardTile(s, 3, 3).title).toBe('ABYSSAL PIT');
+    expect(inspectBoardTile(s, 4, 4).title).toBe('PROXIMITY MINE');
+    expect(inspectBoardTile(s, 6, 5).title).toContain('Railhound');
+    expect(inspectBoardTile(s, 5, 5).title).toContain('DANGER TILE');
+    expect(inspectBoardTile(s, 0, 0).title).toBe('OPEN DECK');
+  });
+
+  it('describeMechAbility reflects active upgrades', () => {
+    const engine = makePlayingEngine(810);
+    const s = getMutableState(engine);
+
+    expect(describeMechAbility(s, 'RAM_CANNON')).toContain('1 DMG + Push 1');
+    expect(describeMechAbility(s, 'MAG_HOOK')).toContain('1 DMG');
+
+    applyUpgradeImmediate(s, 'HIGH_YIELD_SHELLS');
+    applyUpgradeImmediate(s, 'PHASE_CAPACITOR');
+    applyUpgradeImmediate(s, 'CHAIN_HOOK');
+
+    expect(describeMechAbility(s, 'RAM_CANNON')).toContain('2 DMG + Push 2');
+    expect(describeMechAbility(s, 'ARC_MORTAR')).toContain('2 DMG');
+    expect(describeMechAbility(s, 'MAG_HOOK')).toContain('2 DMG + Splash');
+  });
+});
+

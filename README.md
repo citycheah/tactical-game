@@ -24,9 +24,18 @@ npm run build      # Build static bundle into ./dist (base: "./")
 | `Tab` | Cycle active mech |
 | `Z` | Undo last move (before firing, if no hazard/heal triggered) |
 | `E` / `Enter` | End player turn (or confirm on overlays) |
-| `P` / `Esc` | Pause / Resume |
+| `H` / `?` | Open / close Tactical Field Manual & Tile Legend |
+| `X` | Skip Turn-1 guided tutorial prompt |
+| `P` / `Esc` | Pause / Resume (or close Field Manual) |
 | `M` | Toggle WebAudio SFX & ambient pulse mute |
 | `R` | Restart run (Pause, Game Over, Victory, or `Shift+R` in play) |
+
+## In-Game Onboarding
+
+- **3-Rule Title Card:** Summarizes telegraphs, displacement combos, and defending Relays before you deploy.
+- **Guided Turn-1 Coach (`#tutorial-bar`):** Walks new players step-by-step (`1/4` → `4/4`) through reading red threat lines, moving, pushing/shielding, commanding both mechs, and ending the turn — complete with pulsing corner beacons on recommended tiles and a `Skip [X]` button.
+- **Tactical Field Manual (`[H]` / `?`):** Accessible anytime from the Title screen, HUD, or tutorial bar with Turn Order, Tactical Combos, a color-coded Tile & Icon Legend, and a button to replay the guided tutorial.
+- **Self-Explanatory Board:** Subtle micro-labels (`RELAY`, `PIT`, `MINE`, `LAVA`, `+1HP`) on unoccupied special tiles plus a live plain-English hover/cursor inspector and upgrade-aware ability descriptions in the right panel.
 
 ## Mechanics
 
@@ -45,20 +54,21 @@ npm run build      # Build static bundle into ./dist (base: "./")
 - **6 Escalating Sectors & Bosses:**
   - *Relay Outpost*, *Slag Foundry*, *Rift Canyon* (**Apex Crusher** mini-boss), *Arc Reactor*, *Fracture Bridge*, and *Omega Citadel* (**Omega Titan** final boss).
   - Between sectors, draft 1 of 3 synergistic upgrades from a pool of 9 modules (*Kinetic Overdrive*, *Reinforced Grid*, *Thruster Boost*, *High-Yield Shells*, *Reactive Aegis*, *Phase Capacitor*, *Chain Hook*, *Momentum Surge*, *Grid Repair Drone*).
-- **Persistence:** High score and mute preference are stored locally via `localStorage`.
+- **Persistence:** High score, mute preference, and tutorial completion are stored locally via `localStorage`.
 
 ## Architecture
 
 ```text
 src/
 ├── game/      # Pure deterministic simulation (no DOM/window/Audio imports)
-│   ├── rng.ts       # Mulberry32 seeded PRNG
-│   ├── types.ts     # Grid, unit, intent, ability, upgrade, and event types
-│   ├── upgrades.ts  # 9 tactical upgrades and draft roller
-│   ├── sectors.ts   # 6 sector layouts, enemy archetypes, wave spawning
-│   ├── combat.ts    # BFS movement, abilities, push/pull, hazards, previewAction()
-│   ├── ai.ts        # Enemy positioning, telegraphs, crossfire resolution
-│   └── engine.ts    # Fixed-timestep step(dt) loop, turn flow, undo, restart
+│   ├── rng.ts        # Mulberry32 seeded PRNG
+│   ├── types.ts      # Grid, unit, intent, ability, upgrade, and event types
+│   ├── upgrades.ts   # 9 tactical upgrades and draft roller
+│   ├── sectors.ts    # 6 sector layouts, enemy archetypes, wave spawning
+│   ├── combat.ts     # BFS movement, abilities, push/pull, hazards, previewAction()
+│   ├── ai.ts         # Enemy positioning, telegraphs, crossfire resolution
+│   ├── onboarding.ts # Guided Turn-1 prompts, tile inspector, upgrade-aware ability text
+│   └── engine.ts     # Fixed-timestep step(dt) loop, turn flow, undo, restart
 ├── render/    # Procedural Canvas 2D renderer, particles, shake, hitstop
 ├── audio/     # WebAudio API SFX synthesizer & subtle 96 BPM tactical pulse
 └── ui/        # AppController (rAF loop, keyboard/pointer bindings, HUD & overlays)

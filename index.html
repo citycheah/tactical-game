@@ -46,6 +46,9 @@
         </div>
 
         <div class="hud-actions">
+          <button id="btn-guide" type="button" class="icon-btn guide-btn" title="How to Play & Tile Legend [H]">
+            GUIDE [H]
+          </button>
           <button id="btn-mute" type="button" class="icon-btn" title="Mute audio [M]">
             SFX ON
           </button>
@@ -60,6 +63,16 @@
 
       <main class="game-layout">
         <section class="board-stage" aria-label="Tactical grid arena">
+          <div id="tutorial-bar" class="tutorial-bar hidden" role="region" aria-label="Guided tutorial">
+            <div class="tutorial-copy">
+              <strong id="tutorial-step-title" class="tutorial-title">STEP 1/4 — READ THREATS &amp; REPOSITION</strong>
+              <span id="tutorial-step-text" class="tutorial-text"></span>
+            </div>
+            <div class="tutorial-actions">
+              <button id="btn-tutorial-guide" type="button" class="tutorial-btn">Guide [H]</button>
+              <button id="btn-tutorial-skip" type="button" class="tutorial-btn muted">Skip [X]</button>
+            </div>
+          </div>
           <div class="canvas-wrap" id="canvas-wrap">
             <canvas id="game-canvas" width="640" height="640"></canvas>
             <div id="turn-banner" class="turn-banner hidden" aria-live="polite"></div>
@@ -69,11 +82,11 @@
         <aside class="command-panel" aria-label="Squad command panel">
           <div class="panel-section">
             <div class="panel-head">
-              <span class="panel-title">SECTOR BRIEF</span>
+              <span class="panel-title" id="preview-title">TACTICAL BRIEF</span>
               <span id="panel-sector-name" class="panel-tag">Relay Outpost</span>
             </div>
             <div id="preview-readout" class="preview-readout">
-              Select a tile to move or fire. Watch crimson enemy telegraphs.
+              Hover any tile to inspect hazards, objectives, or enemy intents.
             </div>
           </div>
 
@@ -117,14 +130,14 @@
                 <span class="action-key">2</span>
                 <span class="action-body">
                   <strong id="label-primary-title">Ram Cannon</strong>
-                  <small id="label-primary-desc">Line 1-4 • Push 1</small>
+                  <small id="label-primary-desc">Line 1-4 • 1 DMG + Push 1</small>
                 </span>
               </button>
               <button id="btn-mode-secondary" type="button" class="action-btn">
                 <span class="action-key">3</span>
                 <span class="action-body">
                   <strong id="label-secondary-title">Flux Shield</strong>
-                  <small id="label-secondary-desc">Dist 0-2 • Shield</small>
+                  <small id="label-secondary-desc">Dist 0-2 • Block 1 hit + Push adj</small>
                 </span>
               </button>
             </div>
@@ -157,28 +170,27 @@
           <div class="eyebrow">8×8 TACTICAL MICRO-ROGUELIKE</div>
           <h1 id="title-heading" class="hero-title">GRIDLOCK</h1>
           <p class="hero-lead">
-            Enemies telegraph their next-turn strikes across the grid. Command two mechs to push,
-            pull, shield, and bombard threats into chasms, mines, walls, or each other’s line of fire.
+            Outsmart telegraphed enemy strikes with displacement. Push, pull, shield, and bombard
+            threats into pits, mines, walls, or each other’s line of fire across 6 escalating sectors.
           </p>
 
           <div class="title-grid">
             <div class="title-box">
-              <h2>Controls</h2>
-              <ul class="key-list">
-                <li><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move cursor</li>
-                <li><kbd>Space</kbd> / Click Move or fire</li>
-                <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Action modes</li>
-                <li><kbd>Tab</kbd> Switch mech • <kbd>Z</kbd> Undo</li>
-                <li><kbd>E</kbd> End turn • <kbd>P</kbd> Pause • <kbd>M</kbd> Mute</li>
-              </ul>
+              <h2>How to Win (3 Rules)</h2>
+              <ol class="info-list numbered-list">
+                <li><strong>Read Red Telegraphs:</strong> Enemies show <em>where</em> they will fire next turn.</li>
+                <li><strong>Displace with 2 Mechs:</strong> Move (<span class="inline-cyan">Blue</span>) &amp; fire (<span class="inline-amber">Amber</span>) each mech. Knock enemies into <strong>Pits</strong> (instant kill), <strong>Walls/Units</strong> (+1 slam dmg), or <strong>each other’s fire</strong>!</li>
+                <li><strong>Defend Green Relays:</strong> Survive until <code>TURNS = 0</code> (or clear all enemies) across 6 sectors before <code>GRID</code> power hits <code>0</code>.</li>
+              </ol>
             </div>
             <div class="title-box">
-              <h2>Mission Profile</h2>
-              <ul class="info-list">
-                <li>Survive 6 escalating sectors</li>
-                <li>Apex Crusher (Sector 3) &amp; Omega Titan (Sector 6)</li>
-                <li>Keep Relays &amp; Mechs online</li>
-                <li>Draft synergistic tech upgrades</li>
+              <h2>Controls &amp; Best Score</h2>
+              <ul class="key-list">
+                <li><kbd>WASD</kbd> / <kbd>Arrows</kbd> or hover — Aim cursor</li>
+                <li><kbd>Space</kbd> / Click — Move or fire ability</li>
+                <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Mode • <kbd>Tab</kbd> Switch mech</li>
+                <li><kbd>Z</kbd> Undo move • <kbd>E</kbd> End turn</li>
+                <li><kbd>H</kbd> Field guide • <kbd>P</kbd> Pause • <kbd>M</kbd> Mute</li>
               </ul>
               <div class="title-best">
                 <span>HIGH SCORE</span>
@@ -190,6 +202,9 @@
           <div class="overlay-actions">
             <button id="btn-start-game" type="button" class="primary-btn large-btn">
               DEPLOY SQUAD [ENTER]
+            </button>
+            <button id="btn-title-guide" type="button" class="secondary-btn large-btn">
+              FIELD GUIDE [H]
             </button>
           </div>
         </div>
@@ -269,6 +284,61 @@
             </button>
             <button id="btn-gameover-title" type="button" class="secondary-btn large-btn">
               Title Screen
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TACTICAL FIELD MANUAL OVERLAY -->
+      <section id="overlay-guide" class="overlay hidden" aria-labelledby="guide-heading">
+        <div class="overlay-card guide-card-shell">
+          <div class="eyebrow">TACTICAL FIELD MANUAL</div>
+          <h2 id="guide-heading" class="overlay-title">HOW TO PLAY GRIDLOCK</h2>
+          <p class="overlay-text">
+            GRIDLOCK is a deterministic puzzle-tactics game: enemies always telegraph their next strike before it lands.
+          </p>
+
+          <div class="guide-grid">
+            <div class="guide-box">
+              <h3>1. Turn Order &amp; Win / Lose</h3>
+              <ul class="guide-list">
+                <li><strong>Your Turn:</strong> Move &amp; fire both mechs (<span class="inline-cyan">Blue</span> Move, <span class="inline-amber">Amber</span> Ability).</li>
+                <li><strong>Enemy Turn:</strong> Press <kbd>E</kbd> — enemies execute their <span class="inline-red">red telegraphs</span>, then reposition and pick new targets.</li>
+                <li><strong>Win Sector:</strong> Survive until <code>TURNS = 0</code> or defeat all enemies.</li>
+                <li><strong>Lose Run:</strong> <code>GRID</code> power reaches <code>0</code> or both mechs go offline.</li>
+              </ul>
+            </div>
+
+            <div class="guide-box">
+              <h3>2. Tactical Combos</h3>
+              <ul class="guide-list">
+                <li><strong>Deflect:</strong> Push or pull an enemy off-line so its attack misses your Relay.</li>
+                <li><strong>Slam (+1 DMG):</strong> Knock any unit into a Wall, board edge, Relay, or another unit.</li>
+                <li><strong>Ring-Out (Instant Kill):</strong> Push or pull ground enemies into an Abyssal Pit.</li>
+                <li><strong>Crossfire:</strong> Redirect an enemy’s laser or strike into another enemy for bonus score!</li>
+              </ul>
+            </div>
+
+            <div class="guide-box guide-legend-box">
+              <h3>3. Tile &amp; Icon Legend</h3>
+              <ul class="legend-list">
+                <li><span class="swatch swatch-relay" aria-hidden="true"></span><span><strong>Power Relay:</strong> Defend! Each hit costs -1 GRID Power.</span></li>
+                <li><span class="swatch swatch-pit" aria-hidden="true"></span><span><strong>Abyssal Pit:</strong> Instant kill for ground enemies (Wasps fly over).</span></li>
+                <li><span class="swatch swatch-mine" aria-hidden="true"></span><span><strong>Proximity Mine:</strong> Detonates for <strong>2 DMG</strong> on ground entry.</span></li>
+                <li><span class="swatch swatch-lava" aria-hidden="true"></span><span><strong>Molten Lava:</strong> Burns ground units for <strong>1 DMG</strong>.</span></li>
+                <li><span class="swatch swatch-wall" aria-hidden="true"></span><span><strong>Steel Wall:</strong> Blocks shots; slam target for <strong>+1 DMG</strong>.</span></li>
+                <li><span class="swatch swatch-repair" aria-hidden="true"></span><span><strong>Repair Pad:</strong> Heals damaged mech <strong>+1 HP</strong> (one-time).</span></li>
+                <li><span class="swatch swatch-drop" aria-hidden="true"></span><span><strong>Drop Zone:</strong> Enemy spawns next turn (stand on it to block for 1 DMG).</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="overlay-actions">
+            <button id="btn-replay-tutorial" type="button" class="secondary-btn large-btn">
+              Restart with Guided Tutorial
+            </button>
+            <button id="btn-close-guide" type="button" class="primary-btn large-btn">
+              Got It — Close [H / Esc]
             </button>
           </div>
         </div>

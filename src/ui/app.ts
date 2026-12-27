@@ -1,10 +1,22 @@
 import { SynthAudio } from '../audio/synth';
 import { GameEngine } from '../game/engine';
+import {
+  describeMechAbility,
+  getTutorialPrompt,
+  inspectBoardTile,
+} from '../game/onboarding';
 import { ABILITY_DEFS, TOTAL_SECTORS, type ActionPreview, type GameState } from '../game/types';
 import { UPGRADE_DEFS } from '../game/upgrades';
 import { CanvasRenderer } from '../render/canvasRenderer';
 import { JuiceSystem } from '../render/juice';
-import { loadHighScore, loadMuted, saveHighScore, saveMuted } from './storage';
+import {
+  loadHighScore,
+  loadMuted,
+  loadTutorialDismissed,
+  saveHighScore,
+  saveMuted,
+  saveTutorialDismissed,
+} from './storage';
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -24,6 +36,8 @@ export class AppController {
   private lastHudKey = '';
   private lastUpgradeKey = '';
   private resizeObserver: ResizeObserver | null = null;
+  private guideOpen = false;
+  private tutorialDismissed = false;
 
   // DOM references
   private canvas: HTMLCanvasElement;
@@ -33,11 +47,16 @@ export class AppController {
   private hudGridPips: HTMLElement;
   private hudScore: HTMLElement;
   private hudBest: HTMLElement;
+  private btnGuide: HTMLButtonElement;
   private btnMute: HTMLButtonElement;
   private btnPause: HTMLButtonElement;
   private btnRestartTop: HTMLButtonElement;
+  private tutorialBar: HTMLElement;
+  private tutorialStepTitle: HTMLElement;
+  private tutorialStepText: HTMLElement;
   private turnBanner: HTMLElement;
   private panelSectorName: HTMLElement;
+  private previewTitle: HTMLElement;
   private previewReadout: HTMLElement;
   private mechCards: [HTMLButtonElement, HTMLButtonElement];
   private btnModeMove: HTMLButtonElement;
@@ -52,11 +71,13 @@ export class AppController {
   private overlayPause: HTMLElement;
   private overlayUpgrade: HTMLElement;
   private overlayGameOver: HTMLElement;
+  private overlayGuide: HTMLElement;
   private upgradeGrid: HTMLElement;
   private titleHighScore: HTMLElement;
 
   constructor() {
     this.highScore = loadHighScore();
+    this.tutorialDismissed = loadTutorialDismissed();
     this.engine = new GameEngine(Date.now() & 0x7fffffff);
     this.canvas = byId<HTMLCanvasElement>('game-canvas');
     this.canvasWrap = byId<HTMLElement>('canvas-wrap');
@@ -69,11 +90,16 @@ export class AppController {
     this.hudGridPips = byId('hud-grid-pips');
     this.hudScore = byId('hud-score');
     this.hudBest = byId('hud-best');
+    this.btnGuide = byId<HTMLButtonElement>('btn-guide');
     this.btnMute = byId<HTMLButtonElement>('btn-mute');
     this.btnPause = byId<HTMLButtonElement>('btn-pause');
     this.btnRestartTop = byId<HTMLButtonElement>('btn-restart-top');
+    this.tutorialBar = byId('tutorial-bar');
+    this.tutorialStepTitle = byId('tutorial-step-title');
+    this.tutorialStepText = byId('tutorial-step-text');
     this.turnBanner = byId('turn-banner');
     this.panelSectorName = byId('panel-sector-name');
+    this.previewTitle = byId('preview-title');
     this.previewReadout = byId('preview-readout');
     this.mechCards = [
       byId<HTMLButtonElement>('mech-card-0'),
@@ -91,6 +117,7 @@ export class AppController {
     this.overlayPause = byId('overlay-pause');
     this.overlayUpgrade = byId('overlay-upgrade');
     this.overlayGameOver = byId('overlay-gameover');
+    this.overlayGuide = byId('overlay-guide');
     this.upgradeGrid = byId('upgrade-grid');
     this.titleHighScore = byId('title-high-score');
 
@@ -123,12 +150,20 @@ export class AppController {
     window.addEventListener('keydown', () => this.audio.unlock(), { ...sig, once: true });
 
     // Top bar controls
+    this.btnGuide.addEventListener('click', () => this.toggleGuide(), sig);
     this.btnMute.addEventListener('click', () => this.toggleMute(), sig);
     this.btnPause.addEventListener('click', () => this.engine.togglePause(), sig);
     this.btnRestartTop.addEventListener('click', () => this.restartGame(), sig);
 
+    // Tutorial coach bar controls
+    byId('btn-tutorial-guide').addEventListener('click', () => this.toggleGuide(true), sig);
+    byId('btn-tutorial-skip').addEventListener('click', () => this.dismissTutorial(), sig);
+
     // Overlays
     byId('btn-start-game').addEventListener('click', () => this.startGame(), sig);
+    byId('btn-title-guide').addEventListener('click', () => this.toggleGuide(true), sig);
+    byId('btn-close-guide').addEventListener('click', () => this.toggleGuide(false), sig);
+    byId('btn-replay-tutorial').addEventListener('click', () => this.replayTutorial(), sig);
     byId('btn-resume').addEventListener('click', () => this.engine.togglePause(), sig);
     byId('btn-pause-restart').addEventListener('click', () => this.restartGame(), sig);
     byId('btn-quit-title').addEventListener('click', () => this.returnTitle(), sig);
@@ -148,7 +183,7 @@ export class AppController {
     this.canvas.addEventListener(
       'pointermove',
       (e) => {
-        if (this.engine.getState().phase !== 'PLAYING') return;
+        if (this.guideOpen || this.engine.getState().phase !== 'PLAYING') return;
         const gridPos = this.renderer.clientToGrid(e.clientX, e.clientY);
         if (gridPos) {
           this.engine.setCursor(gridPos.x, gridPos.y, false);
@@ -160,7 +195,7 @@ export class AppController {
     this.canvas.addEventListener(
       'pointerdown',
       (e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || this.guideOpen) return;
         this.audio.unlock();
         if (this.engine.getState().phase !== 'PLAYING') return;
         const gridPos = this.renderer.clientToGrid(e.clientX, e.clientY);
@@ -192,6 +227,18 @@ export class AppController {
 
     if (key === 'm') {
       this.toggleMute();
+      return;
+    }
+
+    if (key === 'h' || key === '?') {
+      this.toggleGuide();
+      return;
+    }
+
+    if (this.guideOpen) {
+      if (key === 'escape') {
+        this.toggleGuide(false);
+      }
       return;
     }
 
@@ -232,6 +279,11 @@ export class AppController {
     if (state.phase !== 'PLAYING') return;
 
     switch (key) {
+      case 'x':
+        if (state.sector.number === 1 && state.turn === 1 && !this.tutorialDismissed) {
+          this.dismissTutorial();
+        }
+        break;
       case 'w':
       case 'arrowup':
         this.engine.moveCursor('UP');
@@ -315,9 +367,28 @@ export class AppController {
   }
 
   private returnTitle(): void {
+    this.guideOpen = false;
     this.juice.reset();
     this.engine.returnToTitle();
     this.lastHudKey = '';
+  }
+
+  private toggleGuide(force?: boolean): void {
+    this.guideOpen = force ?? !this.guideOpen;
+    this.lastHudKey = '';
+  }
+
+  private dismissTutorial(): void {
+    this.tutorialDismissed = true;
+    saveTutorialDismissed(true);
+    this.lastHudKey = '';
+  }
+
+  private replayTutorial(): void {
+    this.guideOpen = false;
+    this.tutorialDismissed = false;
+    saveTutorialDismissed(false);
+    this.restartGame();
   }
 
   private startLoop(): void {
@@ -342,8 +413,21 @@ export class AppController {
         this.highScore = saveHighScore(state.stats.score);
       }
 
+      // Automatically mark tutorial done once player progresses beyond Turn 1 of Sector 1
+      if (!this.tutorialDismissed && (state.sector.number > 1 || state.turn > 1)) {
+        this.tutorialDismissed = true;
+        saveTutorialDismissed(true);
+      }
+
+      const tutorialPrompt = this.tutorialDismissed ? null : getTutorialPrompt(state);
       const preview = this.engine.getPreviewAtCursor();
-      this.renderer.render(state, this.juice, preview, this.engine.getSelectedMech());
+      this.renderer.render(
+        state,
+        this.juice,
+        preview,
+        this.engine.getSelectedMech(),
+        tutorialPrompt?.highlightTiles ?? [],
+      );
       this.syncDom(state, preview);
 
       this.rafId = window.requestAnimationFrame(tick);
@@ -360,6 +444,11 @@ export class AppController {
       'hidden',
       state.phase !== 'GAME_OVER' && state.phase !== 'VICTORY',
     );
+    this.overlayGuide.classList.toggle('hidden', !this.guideOpen);
+
+    const tutorialPrompt = this.tutorialDismissed ? null : getTutorialPrompt(state);
+    const showTutorial = Boolean(tutorialPrompt && !this.guideOpen);
+    this.tutorialBar.classList.toggle('hidden', !showTutorial);
 
     const hudKey = [
       state.phase,
@@ -381,6 +470,8 @@ export class AppController {
       preview.label,
       preview.totalEnemyDamage,
       preview.kills,
+      this.guideOpen ? 'G1' : 'G0',
+      showTutorial ? `T${tutorialPrompt!.step}` : 'T0',
       ...state.units
         .filter((u) => u.team === 'PLAYER')
         .map((m) => `${m.hp}/${m.maxHp}/${m.shielded}/${m.moved}/${m.acted}/${m.alive}`),
@@ -388,6 +479,11 @@ export class AppController {
 
     if (hudKey === this.lastHudKey) return;
     this.lastHudKey = hudKey;
+
+    if (tutorialPrompt) {
+      this.tutorialStepTitle.textContent = tutorialPrompt.title;
+      this.tutorialStepText.textContent = tutorialPrompt.instruction;
+    }
 
     // Top bar
     this.hudSector.textContent = `${state.sector.number} / ${TOTAL_SECTORS}`;
@@ -415,27 +511,32 @@ export class AppController {
       this.turnBanner.classList.add('hidden');
     }
 
-    // Sector brief & live hover readout
+    // Sector brief & plain-English live hover inspector
     this.panelSectorName.textContent = state.sector.name;
+    this.previewReadout.className = 'preview-readout';
     if (preview.valid) {
+      this.previewTitle.textContent = 'ACTION PREVIEW';
       const parts = [preview.label];
       if (preview.totalEnemyDamage > 0) parts.push(`${preview.totalEnemyDamage} DMG`);
       if (preview.kills > 0) parts.push(`${preview.kills} KILL`);
+      if (preview.badges.some((b) => b.text === 'SLAM')) parts.push('SLAM +1');
       if (preview.arrows.some((a) => a.kind === 'CHASM')) parts.push('RING OUT!');
       this.previewReadout.textContent = `${parts.join(' • ')} — Click or [Space] to execute.`;
+      this.previewReadout.classList.add(preview.mode === 'MOVE' ? 'tone-info' : 'tone-warn');
+    } else if (state.turnSubPhase === 'ENEMY_TURN') {
+      this.previewTitle.textContent = 'ENEMY PHASE';
+      this.previewReadout.textContent = 'Resolving telegraphed enemy strikes along red lines...';
+      this.previewReadout.classList.add('tone-danger');
+    } else if (this.engine.allMechsActed()) {
+      this.previewTitle.textContent = 'TURN COMPLETE';
+      this.previewReadout.textContent = 'Both mechs acted! Press [E] or [Space] to end turn.';
+      this.previewReadout.classList.add('tone-good');
     } else {
-      const hoveredUnit = state.units.find(
-        (u) => u.alive && u.x === state.cursor.x && u.y === state.cursor.y,
-      );
-      if (hoveredUnit?.team === 'ENEMY' && hoveredUnit.intent) {
-        this.previewReadout.textContent = `${hoveredUnit.name} (${hoveredUnit.hp}/${hoveredUnit.maxHp} HP) — Intent: ${hoveredUnit.intent.label}`;
-      } else if (state.turnSubPhase === 'ENEMY_TURN') {
-        this.previewReadout.textContent = 'Resolving telegraphed enemy strikes...';
-      } else if (this.engine.allMechsActed()) {
-        this.previewReadout.textContent = 'All mechs acted! Press [E] or [Space] to end turn.';
-      } else {
-        this.previewReadout.textContent =
-          'Move onto blue tiles or fire amber abilities to redirect red enemy telegraphs.';
+      const info = inspectBoardTile(state, state.cursor.x, state.cursor.y);
+      this.previewTitle.textContent = info.title;
+      this.previewReadout.textContent = info.detail;
+      if (info.tone !== 'neutral') {
+        this.previewReadout.classList.add(`tone-${info.tone}`);
       }
     }
 
@@ -502,18 +603,21 @@ export class AppController {
       if (selected.primaryAbility) {
         const def = ABILITY_DEFS[selected.primaryAbility];
         byId('label-primary-title').textContent = def.name;
-        byId('label-primary-desc').textContent = def.rangeLabel;
+        byId('label-primary-desc').textContent = describeMechAbility(state, selected.primaryAbility);
       }
       if (selected.secondaryAbility) {
         const def = ABILITY_DEFS[selected.secondaryAbility];
         byId('label-secondary-title').textContent = def.name;
-        byId('label-secondary-desc').textContent = def.rangeLabel;
+        byId('label-secondary-desc').textContent = describeMechAbility(state, selected.secondaryAbility);
       }
     }
 
     this.btnUndo.disabled = !isInput || !state.undoSnapshot;
     this.btnEndTurn.disabled = !isInput;
-    this.btnEndTurn.classList.toggle('pulse-ready', isInput && this.engine.allMechsActed());
+    this.btnEndTurn.classList.toggle(
+      'pulse-ready',
+      isInput && (this.engine.allMechsActed() || Boolean(tutorialPrompt?.highlightEndTurn)),
+    );
 
     // Active Upgrades List
     this.upgradeCountEl.textContent = `${state.upgrades.length} Active`;

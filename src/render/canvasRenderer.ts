@@ -10,6 +10,7 @@ import {
   type GameState,
   type Tile,
   type Unit,
+  type Vec2,
 } from '../game/types';
 import { JuiceSystem } from './juice';
 
@@ -85,6 +86,7 @@ export class CanvasRenderer {
     juice: JuiceSystem,
     preview: ActionPreview,
     selectedMech: Unit | null,
+    tutorialHighlights: readonly Vec2[] = [],
   ): void {
     const ctx = this.ctx;
     const t = state.elapsedTime;
@@ -117,12 +119,13 @@ export class CanvasRenderer {
       ctx.fillText(String(i + 1), originX - 16, originY + (i + 0.5) * tileSize);
     }
 
-    // 1. Render 8x8 tiles
+    // 1. Render 8x8 tiles (with subtle micro-labels on unoccupied special tiles)
     for (let y = 0; y < GRID_SIZE; y++) {
       for (let x = 0; x < GRID_SIZE; x++) {
         const tile = state.tiles[y]?.[x];
         if (!tile) continue;
-        this.drawTile(tile, x, y, tileSize, biome, t);
+        const occupied = state.units.some((u) => u.alive && u.x === x && u.y === y);
+        this.drawTile(tile, x, y, tileSize, biome, t, !occupied);
       }
     }
 
@@ -141,6 +144,40 @@ export class CanvasRenderer {
             this.drawTileOverlay(p.x, p.y, 'rgba(245, 158, 11, 0.18)', 'rgba(245, 158, 11, 0.65)');
           }
         }
+      }
+    }
+
+    // 2b. Gentle pulsing beacons on recommended guided tutorial tiles
+    if (state.phase === 'PLAYING' && tutorialHighlights.length > 0) {
+      const pulse = 0.55 + 0.45 * Math.sin(t * 5.2);
+      const isMoveMode = state.activeMode === 'MOVE';
+      const beaconColor = isMoveMode
+        ? `rgba(125, 211, 252, ${pulse})`
+        : `rgba(253, 224, 71, ${pulse})`;
+      for (const h of tutorialHighlights) {
+        const px = originX + h.x * tileSize + 4;
+        const py = originY + h.y * tileSize + 4;
+        const w = tileSize - 8;
+        const hgt = tileSize - 8;
+        const len = Math.max(7, tileSize * 0.2);
+        ctx.save();
+        ctx.strokeStyle = beaconColor;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(px, py + len);
+        ctx.lineTo(px, py);
+        ctx.lineTo(px + len, py);
+        ctx.moveTo(px + w - len, py);
+        ctx.lineTo(px + w, py);
+        ctx.lineTo(px + w, py + len);
+        ctx.moveTo(px + w, py + hgt - len);
+        ctx.lineTo(px + w, py + hgt);
+        ctx.lineTo(px + w - len, py + hgt);
+        ctx.moveTo(px + len, py + hgt);
+        ctx.lineTo(px, py + hgt);
+        ctx.lineTo(px, py + hgt - len);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -212,6 +249,7 @@ export class CanvasRenderer {
     tileSize: number,
     biome: { deckA: string; deckB: string; rim: string },
     t: number,
+    showLabel: boolean,
   ): void {
     const ctx = this.ctx;
     const px = this.metrics.originX + x * tileSize;
@@ -244,6 +282,9 @@ export class CanvasRenderer {
       ctx.moveTo(sx + w - 4, sy + h - 4);
       ctx.lineTo(sx + w * 0.8, sy + h * 0.8);
       ctx.stroke();
+      if (showLabel) {
+        this.drawTileMicroLabel(px + tileSize * 0.5, py + tileSize * 0.5, 'PIT', 'rgba(251, 191, 36, 0.52)', tileSize);
+      }
       return;
     }
 
@@ -297,20 +338,20 @@ export class CanvasRenderer {
 
       // Core tower
       const cx = px + tileSize * 0.5;
-      const cy = py + tileSize * 0.46;
+      const cy = py + tileSize * 0.44;
       ctx.fillStyle = tile.shielded ? 'rgba(56, 189, 248, 0.9)' : `rgba(34, 197, 94, ${pulse})`;
       ctx.beginPath();
-      ctx.moveTo(cx, cy - tileSize * 0.22);
-      ctx.lineTo(cx + tileSize * 0.16, cy);
-      ctx.lineTo(cx, cy + tileSize * 0.18);
-      ctx.lineTo(cx - tileSize * 0.16, cy);
+      ctx.moveTo(cx, cy - tileSize * 0.2);
+      ctx.lineTo(cx + tileSize * 0.14, cy);
+      ctx.lineTo(cx, cy + tileSize * 0.16);
+      ctx.lineTo(cx - tileSize * 0.14, cy);
       ctx.closePath();
       ctx.fill();
 
       // Inner spark
       ctx.fillStyle = '#e7f8ee';
       ctx.beginPath();
-      ctx.arc(cx, cy - 2, Math.max(2, tileSize * 0.05), 0, Math.PI * 2);
+      ctx.arc(cx, cy - 2, Math.max(2, tileSize * 0.045), 0, Math.PI * 2);
       ctx.fill();
 
       // Relay HP pips
@@ -319,10 +360,13 @@ export class CanvasRenderer {
         const pipW = tileSize * 0.18;
         ctx.fillRect(
           cx - (tile.maxHp * pipW + (tile.maxHp - 1) * 3) / 2 + i * (pipW + 3),
-          py + tileSize * 0.77,
+          py + tileSize * 0.7,
           pipW,
-          Math.max(3, tileSize * 0.07),
+          Math.max(3, tileSize * 0.065),
         );
+      }
+      if (showLabel) {
+        this.drawTileMicroLabel(cx, py + tileSize * 0.87, 'RELAY', 'rgba(134, 239, 172, 0.78)', tileSize);
       }
     } else if (tile.type === 'LAVA') {
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.8 + tile.phase);
@@ -338,13 +382,16 @@ export class CanvasRenderer {
       ctx.moveTo(sx + w * 0.2, sy + h * 0.72);
       ctx.quadraticCurveTo(sx + w * 0.55, sy + h * (0.58 - pulse * 0.12), sx + w * 0.82, sy + h * 0.75);
       ctx.stroke();
+      if (showLabel) {
+        this.drawTileMicroLabel(px + tileSize * 0.5, py + tileSize * 0.85, 'LAVA', 'rgba(253, 186, 116, 0.75)', tileSize);
+      }
     } else if (tile.type === 'MINE') {
       const blink = Math.sin(t * 5.2 + tile.phase) > 0.2;
       const cx = px + tileSize * 0.5;
-      const cy = py + tileSize * 0.5;
+      const cy = py + tileSize * 0.44;
       ctx.fillStyle = '#2b1b1d';
       ctx.beginPath();
-      ctx.arc(cx, cy, tileSize * 0.26, 0, Math.PI * 2);
+      ctx.arc(cx, cy, tileSize * 0.23, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#991b1b';
       ctx.lineWidth = 2;
@@ -352,7 +399,7 @@ export class CanvasRenderer {
 
       ctx.fillStyle = blink ? '#ef4444' : '#7f1d1d';
       ctx.beginPath();
-      ctx.arc(cx, cy, tileSize * 0.09, 0, Math.PI * 2);
+      ctx.arc(cx, cy, tileSize * 0.08, 0, Math.PI * 2);
       ctx.fill();
 
       // 4 mine prongs
@@ -361,17 +408,20 @@ export class CanvasRenderer {
         const ang = (Math.PI / 2) * i + Math.PI / 4;
         ctx.beginPath();
         ctx.arc(
-          cx + Math.cos(ang) * tileSize * 0.22,
-          cy + Math.sin(ang) * tileSize * 0.22,
-          Math.max(2, tileSize * 0.04),
+          cx + Math.cos(ang) * tileSize * 0.2,
+          cy + Math.sin(ang) * tileSize * 0.2,
+          Math.max(2, tileSize * 0.036),
           0,
           Math.PI * 2,
         );
         ctx.fill();
       }
+      if (showLabel) {
+        this.drawTileMicroLabel(cx, py + tileSize * 0.86, 'MINE', 'rgba(252, 165, 165, 0.78)', tileSize);
+      }
     } else if (tile.type === 'REPAIR_PAD') {
       const cx = px + tileSize * 0.5;
-      const cy = py + tileSize * 0.5;
+      const cy = py + tileSize * 0.43;
       ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
       this.roundRect(sx + 4, sy + 4, w - 8, h - 8, 5);
       ctx.fill();
@@ -380,11 +430,31 @@ export class CanvasRenderer {
       ctx.stroke();
 
       ctx.fillStyle = '#22c55e';
-      const arm = tileSize * 0.24;
-      const thick = tileSize * 0.085;
+      const arm = tileSize * 0.22;
+      const thick = tileSize * 0.075;
       ctx.fillRect(cx - arm / 2, cy - thick / 2, arm, thick);
       ctx.fillRect(cx - thick / 2, cy - arm / 2, thick, arm);
+      if (showLabel) {
+        this.drawTileMicroLabel(cx, py + tileSize * 0.84, '+1HP', 'rgba(134, 239, 172, 0.8)', tileSize);
+      }
     }
+  }
+
+  private drawTileMicroLabel(
+    cx: number,
+    cy: number,
+    text: string,
+    color: string,
+    tileSize: number,
+  ): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.font = `700 ${Math.max(8, Math.floor(tileSize * 0.14))}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(text, cx, cy);
+    ctx.restore();
   }
 
   private drawTileOverlay(
